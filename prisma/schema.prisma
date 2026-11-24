@@ -1,0 +1,466 @@
+// PsichoGestão — schema (see CONTEXT.md §6)
+// Conventions: snake_case tables/columns, uuid ids, money in integer cents, timestamps in UTC.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────── Identity ─────────────
+
+model Plan {
+  id          String   @id @db.Uuid
+  name        String
+  maxPatients Int?     @map("max_patients")
+  features    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenants Tenant[]
+
+  @@map("plans")
+}
+
+model Tenant {
+  id                  String    @id @db.Uuid
+  name                String
+  planId              String?   @map("plan_id") @db.Uuid
+  timezone            String    @default("America/Sao_Paulo")
+  defaultSessionPrice Int?      @map("default_session_price") // cents
+  defaultDurationMin  Int       @default(50) @map("default_duration_min")
+  chargeNoShow        Boolean   @default(false) @map("charge_no_show")
+  whatsappTemplate    String?   @map("whatsapp_template")
+  /// RF23 — opt-in for automatic WhatsApp reminders.
+  autoReminders       Boolean   @default(false) @map("auto_reminders")
+  /// RF24 — issuer data printed on receipts (CPF/CNPJ digits, address).
+  taxId               String?   @map("tax_id")
+  addressLine         String?   @map("address_line")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  plan            Plan?            @relation(fields: [planId], references: [id])
+  memberships     Membership[]
+  refreshTokens   RefreshToken[]
+  patients        Patient[]
+  appointments    Appointment[]
+  recurrenceRules RecurrenceRule[]
+  invitations     Invitation[]
+  key             TenantKey?
+
+  @@map("tenants")
+}
+
+model User {
+  id           String    @id @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  name         String
+  crp          String?
+  phone        String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  memberships         Membership[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  invitationsSent     Invitation[]
+
+  @@map("users")
+}
+
+enum MembershipRole {
+  OWNER
+  ASSISTANT
+}
+
+model Membership {
+  id        String         @id @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  role      MembershipRole
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+/// Rotating refresh tokens. Only the SHA-256 hash of the token is stored.
+/// All tokens issued from one login share a family_id; reuse of a rotated token revokes the family.
+model RefreshToken {
+  id        String    @id @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  familyId  String    @map("family_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([familyId])
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+/// Single-use password reset tokens (RF02). Only the SHA-256 hash of the token is stored.
+/// Users are global (not tenant-scoped), so these rows have no tenant_id.
+model PasswordResetToken {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// ───────────── Patients ─────────────
+
+enum PatientStatus {
+  ACTIVE
+  INACTIVE
+  DISCHARGED
+}
+
+model Patient {
+  id               String        @id @db.Uuid
+  tenantId         String        @map("tenant_id") @db.Uuid
+  name             String
+  /// Lowercased, accent-free copy of `name`, used for search and ordering.
+  nameSearch       String        @map("name_search")
+  cpf              String? // 11 digits, no punctuation
+  birthDate        DateTime?     @map("birth_date") @db.Date
+  phone            String? // E.164
+  email            String?
+  address          Json?
+  guardian         Json?
+  emergencyContact Json?         @map("emergency_contact")
+  referralSource   String?       @map("referral_source")
+  sessionPrice     Int?          @map("session_price") // cents; null = tenant default
+  status           PatientStatus @default(ACTIVE)
+  consentAt        DateTime?     @map("consent_at") @db.Timestamptz(3)
+  /// Denormalized start of the latest COMPLETED appointment; maintained by Scheduling events.
+  lastSessionAt    DateTime?     @map("last_session_at") @db.Timestamptz(3)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id])
+  appointments    Appointment[]
+  recurrenceRules RecurrenceRule[]
+  anamnesis       Anamnesis?
+  sessionNotes    SessionNote[]
+  charges         Charge[]
+
+  @@unique([tenantId, cpf])
+  @@index([tenantId, nameSearch, id])
+  @@index([tenantId, status])
+  @@index([tenantId, lastSessionAt])
+  @@map("patients")
+}
+
+// ───────────── Scheduling ─────────────
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CANCELED
+  COMPLETED
+  NO_SHOW
+}
+
+enum ConfirmationStatus {
+  PENDING
+  SENT
+  CONFIRMED
+  DECLINED
+}
+
+enum Modality {
+  IN_PERSON
+  ONLINE
+}
+
+enum CancelReason {
+  PATIENT
+  PROFESSIONAL
+  NO_CONFIRMATION
+}
+
+enum RecurrenceFrequency {
+  WEEKLY
+  BIWEEKLY
+}
+
+/// RF07 — weekly/biweekly series. Occurrences are materialized as individual appointments.
+model RecurrenceRule {
+  id          String              @id @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  patientId   String              @map("patient_id") @db.Uuid
+  frequency   RecurrenceFrequency
+  isoWeekday  Int                 @map("iso_weekday") @db.SmallInt // 1 = Monday
+  localTime   String              @map("local_time") // HH:mm in `timezone`
+  durationMin Int                 @map("duration_min")
+  modality    Modality
+  price       Int // cents
+  timezone    String
+  startsOn    DateTime            @map("starts_on") @db.Date
+  endsOn      DateTime            @map("ends_on") @db.Date
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  patient      Patient       @relation(fields: [patientId], references: [id])
+  appointments Appointment[]
+
+  @@index([tenantId, patientId])
+  @@map("recurrence_rules")
+}
+
+/// Sessions (RF06–RF09). Overlap of non-canceled appointments within a tenant is blocked by
+/// the `appointments_no_overlap` exclusion constraint (created in SQL; Prisma cannot model it).
+model Appointment {
+  id                      String             @id @db.Uuid
+  tenantId                String             @map("tenant_id") @db.Uuid
+  patientId               String             @map("patient_id") @db.Uuid
+  recurrenceId            String?            @map("recurrence_id") @db.Uuid
+  rescheduledFromId       String?            @unique @map("rescheduled_from_id") @db.Uuid
+  startsAt                DateTime           @map("starts_at") @db.Timestamptz(3)
+  endsAt                  DateTime           @map("ends_at") @db.Timestamptz(3)
+  modality                Modality
+  price                   Int // cents
+  status                  AppointmentStatus  @default(SCHEDULED)
+  confirmationStatus      ConfirmationStatus @default(PENDING) @map("confirmation_status")
+  confirmationSentAt      DateTime?          @map("confirmation_sent_at") @db.Timestamptz(3)
+  confirmedAt             DateTime?          @map("confirmed_at") @db.Timestamptz(3)
+  /// jti of the only valid confirmation link (RF10); replaced on every new link.
+  confirmationTokenId     String?            @map("confirmation_token_id") @db.Uuid
+  /// When the patient answered through the current link (single use, RF11).
+  confirmationRespondedAt DateTime?          @map("confirmation_responded_at") @db.Timestamptz(3)
+  /// RF23 — automatic reminder sent (or being sent) for this appointment.
+  reminderSentAt          DateTime?          @map("reminder_sent_at") @db.Timestamptz(3)
+  cancelReason            CancelReason?      @map("cancel_reason")
+  canceledAt              DateTime?          @map("canceled_at") @db.Timestamptz(3)
+  cancelNoticeHours       Int?               @map("cancel_notice_hours")
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id])
+  patient         Patient         @relation(fields: [patientId], references: [id])
+  recurrence      RecurrenceRule? @relation(fields: [recurrenceId], references: [id])
+  rescheduledFrom Appointment?    @relation("Reschedule", fields: [rescheduledFromId], references: [id])
+  rescheduledTo   Appointment?    @relation("Reschedule")
+  sessionNote     SessionNote?
+  charge          Charge?
+
+  @@index([tenantId, startsAt])
+  @@index([tenantId, patientId, startsAt])
+  @@index([recurrenceId])
+  @@map("appointments")
+}
+
+// ───────────── Identity: team (RF22) ─────────────
+
+/// Invitation for an assistant (secretária). Only the SHA-256 hash of the token is stored.
+model Invitation {
+  id          String         @id @db.Uuid
+  tenantId    String         @map("tenant_id") @db.Uuid
+  email       String
+  name        String?
+  role        MembershipRole @default(ASSISTANT)
+  tokenHash   String         @unique @map("token_hash")
+  invitedById String         @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime       @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime?      @map("accepted_at") @db.Timestamptz(3)
+  revokedAt   DateTime?      @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  invitedBy User   @relation(fields: [invitedById], references: [id])
+
+  @@index([tenantId])
+  @@map("invitations")
+}
+
+// ───────────── Clinical records (RF12–RF14) ─────────────
+// Content columns are AES-256-GCM ciphertext (per-tenant key). Never select them in list queries.
+
+/// Per-tenant data key, wrapped (encrypted) by the master key / KMS.
+model TenantKey {
+  tenantId   String   @id @map("tenant_id") @db.Uuid
+  wrappedKey Bytes    @map("wrapped_key")
+  keyVersion Int      @default(1) @map("key_version")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("tenant_keys")
+}
+
+model Anamnesis {
+  id               String   @id @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  patientId        String   @unique @map("patient_id") @db.Uuid
+  contentEncrypted Bytes    @map("content_encrypted")
+  updatedById      String   @map("updated_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([tenantId])
+  @@map("anamneses")
+}
+
+enum SessionNoteStatus {
+  DRAFT
+  SIGNED
+}
+
+enum NoteTemplate {
+  FREE
+  SOAP_LIKE
+  FIRST_SESSION
+}
+
+model SessionNote {
+  id               String            @id @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  appointmentId    String            @unique @map("appointment_id") @db.Uuid
+  patientId        String            @map("patient_id") @db.Uuid
+  authorId         String            @map("author_id") @db.Uuid
+  status           SessionNoteStatus @default(DRAFT)
+  template         NoteTemplate      @default(FREE)
+  contentEncrypted Bytes             @map("content_encrypted")
+  signedAt         DateTime?         @map("signed_at") @db.Timestamptz(3)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  appointment Appointment    @relation(fields: [appointmentId], references: [id])
+  patient     Patient        @relation(fields: [patientId], references: [id])
+  addenda     NoteAddendum[]
+
+  @@index([tenantId, patientId])
+  @@index([tenantId, status])
+  @@map("session_notes")
+}
+
+/// RF14 — corrections to a signed note. Append-only.
+model NoteAddendum {
+  id               String   @id @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  sessionNoteId    String   @map("session_note_id") @db.Uuid
+  authorId         String   @map("author_id") @db.Uuid
+  contentEncrypted Bytes    @map("content_encrypted")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  sessionNote SessionNote @relation(fields: [sessionNoteId], references: [id])
+
+  @@index([sessionNoteId])
+  @@map("note_addenda")
+}
+
+// ───────────── Billing (RF15–RF17, RF24) ─────────────
+
+enum ChargeStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  WAIVED
+  CANCELED
+}
+
+enum PaymentMethod {
+  PIX
+  CASH
+  CARD
+  TRANSFER
+}
+
+model Charge {
+  id            String       @id @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  patientId     String       @map("patient_id") @db.Uuid
+  /// Null for manual charges ("Nova cobrança").
+  appointmentId String?      @unique @map("appointment_id") @db.Uuid
+  amount        Int // cents
+  dueDate       DateTime     @map("due_date") @db.Date
+  status        ChargeStatus @default(PENDING)
+  reference     String
+  waivedAt      DateTime?    @map("waived_at") @db.Timestamptz(3)
+  canceledAt    DateTime?    @map("canceled_at") @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  patient     Patient      @relation(fields: [patientId], references: [id])
+  appointment Appointment? @relation(fields: [appointmentId], references: [id])
+  payments    Payment[]
+
+  @@index([tenantId, status, dueDate])
+  @@index([tenantId, patientId])
+  @@map("charges")
+}
+
+model Payment {
+  id          String        @id @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  chargeId    String        @map("charge_id") @db.Uuid
+  amount      Int // cents
+  paidAt      DateTime      @map("paid_at") @db.Timestamptz(3)
+  method      PaymentMethod
+  notes       String?
+  createdById String?       @map("created_by_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  charge Charge @relation(fields: [chargeId], references: [id])
+
+  @@index([tenantId, paidAt])
+  @@index([chargeId])
+  @@map("payments")
+}
+
+// ───────────── Cross-cutting ─────────────
+
+model AuditLog {
+  id       String   @id @db.Uuid
+  tenantId String   @map("tenant_id") @db.Uuid
+  actorId  String?  @map("actor_id") @db.Uuid
+  action   String
+  entity   String
+  entityId String?  @map("entity_id")
+  ip       String?
+  at       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([tenantId, entity, entityId])
+  @@map("audit_logs")
+}
+
+model OutboxEvent {
+  id          String    @id @db.Uuid
+  tenantId    String?   @map("tenant_id") @db.Uuid
+  type        String
+  payload     Json
+  occurredAt  DateTime  @map("occurred_at") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@index([processedAt])
+  @@map("outbox_events")
+}
