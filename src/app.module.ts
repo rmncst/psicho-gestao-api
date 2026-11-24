@@ -49,6 +49,7 @@ import { TenantContextMiddleware } from './shared/infrastructure/tenant/tenant-c
               'req.body.address',
               'req.body.guardian',
               'req.body.emergencyContact',
+              'req.body.newPatient',
               'req.query.search',
               // Clinical content (CONTEXT §14.2) and payment notes.
               'req.body.content',

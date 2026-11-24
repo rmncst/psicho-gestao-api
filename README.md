@@ -69,7 +69,7 @@ E-mail: com `SMTP_URL` definido (ex.: `smtp://localhost:1025` para o Mailpit), e
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/appointments` | `view=day\|week\|month&date=YYYY-MM-DD` (limites no fuso do consultório; semana seg–dom) **ou** `from`/`to` (máx. 62 dias). Filtros `patientId`, `status=SCHEDULED,CONFIRMED`. Itens trazem `patient: { id, name }` |
-| POST | `/appointments` | Agenda sessão avulsa ou série (`recurrence: { frequency: WEEKLY\|BIWEEKLY, count? \| until? }`; sem fim → ~6 meses, máx. 52). Duração/valor padrão: paciente → consultório. Conflito → 409 `APPOINTMENT_CONFLICT` com `details.conflicts`; em série, `skipConflicts: true` agenda as datas livres e devolve as ocupadas em `skipped` |
+| POST | `/appointments` | Agenda sessão avulsa ou série (`recurrence: { frequency: WEEKLY\|BIWEEKLY, count? \| until? }`; sem fim → ~6 meses, máx. 52). Duração/valor padrão: paciente → consultório. Conflito → 409 `APPOINTMENT_CONFLICT` com `details.conflicts`; em série, `skipConflicts: true` agenda as datas livres e devolve as ocupadas em `skipped`. **Cadastro rápido:** em vez de `patientId`, envie `newPatient: { name, phone?, email?, cpf? }` — o paciente é criado (regras do cadastro valem: CPF válido e único etc.) na mesma transação do agendamento e volta em `createdPatient`; se o agendamento falhar, nenhum paciente é criado |
 | GET | `/appointments/:id` | Detalhe |
 | PATCH | `/appointments/:id` | Modalidade e valor (só sessões em aberto) |
 | POST | `/appointments/:id/reschedule` | Remarcar: cancela a original (`reason` PATIENT/PROFESSIONAL) e cria nova com `rescheduledFromId` |

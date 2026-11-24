@@ -73,6 +73,72 @@ describe('ScheduleAppointment (RF06)', () => {
   });
 });
 
+describe('ScheduleAppointment with a new patient (cadastro rápido)', () => {
+  it('registers the patient inside the booking transaction and books with their id', async () => {
+    const s = buildScheduling();
+    const r = await s.schedule.execute({
+      newPatient: { name: '  Carla Dias ', phone: '(11) 98888-7777' },
+      startsAt: WED_14H,
+      modality: 'ONLINE',
+    });
+    const created = [...s.patientRecords.rows.values()];
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ tenantId: 't-1', name: 'Carla Dias', phone: '+5511988887777', status: 'ACTIVE' });
+    expect(r.createdPatient).toEqual({ id: created[0]!.id, name: 'Carla Dias' });
+    expect(r.appointments[0]).toMatchObject({ patientId: created[0]!.id, priceCents: 20000 });
+    expect(s.registrar.calls[0]!.inTransaction).toBe(true);
+    // The new patient shows up in the agenda like any other.
+    const page = await s.list.execute({ view: 'day', date: '2026-11-25' });
+    expect(page.items[0]!.patient.name).toBe('Carla Dias');
+  });
+
+  it('supports recurring series for the new patient', async () => {
+    const s = buildScheduling();
+    const r = await s.schedule.execute({
+      newPatient: { name: 'Carla Dias' }, startsAt: WED_14H, modality: 'IN_PERSON', recurrence: { frequency: 'WEEKLY', count: 4 },
+    });
+    expect(r.appointments).toHaveLength(4);
+    expect(new Set(r.appointments.map((a) => a.patientId))).toEqual(new Set([r.createdPatient!.id]));
+    expect(r.recurrence!.patientId).toBe(r.createdPatient!.id);
+  });
+
+  it('existing-patient bookings report createdPatient = null and do not register anyone', async () => {
+    const { s } = await scheduled();
+    expect(s.registrar.calls).toHaveLength(0);
+    const r = await s.schedule.execute({ patientId: 'p-2', startsAt: at(WED_14H, 1), modality: 'ONLINE' });
+    expect(r.createdPatient).toBeNull();
+  });
+
+  it('requires exactly one of patientId / newPatient', async () => {
+    const s = buildScheduling();
+    await expect(s.schedule.execute({ startsAt: WED_14H, modality: 'ONLINE' })).rejects.toMatchObject({ code: 'PATIENT_REQUIRED' });
+    await expect(
+      s.schedule.execute({ patientId: 'p-1', newPatient: { name: 'Carla Dias' }, startsAt: WED_14H, modality: 'ONLINE' }),
+    ).rejects.toMatchObject({ code: 'PATIENT_REQUIRED' });
+    expect(s.registrar.calls).toHaveLength(0);
+  });
+
+  it("applies the Patients context's rules (invalid data, duplicate CPF)", async () => {
+    const s = buildScheduling();
+    await expect(s.schedule.execute({ newPatient: { name: 'X' }, startsAt: WED_14H, modality: 'ONLINE' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      s.schedule.execute({ newPatient: { name: 'Carla Dias', cpf: '111.111.111-11' }, startsAt: WED_14H, modality: 'ONLINE' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await s.schedule.execute({ newPatient: { name: 'Carla Dias', cpf: '529.982.247-25' }, startsAt: WED_14H, modality: 'ONLINE' });
+    await expect(
+      s.schedule.execute({ newPatient: { name: 'Outra Pessoa', cpf: '52998224725' }, startsAt: at(WED_14H, 2), modality: 'ONLINE' }),
+    ).rejects.toMatchObject({ code: 'PATIENT_CPF_ALREADY_IN_USE' });
+  });
+
+  it('a conflicting slot fails inside the same transaction as the registration (rolled back by the UoW)', async () => {
+    const { s } = await scheduled();
+    await expect(
+      s.schedule.execute({ newPatient: { name: 'Carla Dias' }, startsAt: at(WED_14H, 0.5), modality: 'ONLINE' }),
+    ).rejects.toBeInstanceOf(AppointmentConflict);
+    expect(s.registrar.calls.at(-1)!.inTransaction).toBe(true);
+  });
+});
+
 describe('Conflict blocking (RF08)', () => {
   it('blocks overlapping sessions with conflict details; canceled sessions free the slot', async () => {
     const { s, appt } = await scheduled();

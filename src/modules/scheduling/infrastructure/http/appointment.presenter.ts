@@ -43,4 +43,5 @@ export const presentSchedule = (r: ScheduleAppointmentResult) => ({
       }
     : null,
   skipped: r.skipped,
+  createdPatient: r.createdPatient,
 });

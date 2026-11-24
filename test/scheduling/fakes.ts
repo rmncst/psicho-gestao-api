@@ -22,6 +22,10 @@ import { TimeSlot } from '../../src/modules/scheduling/domain/time-slot.vo';
 import { FakeClock } from '../identity/fakes';
 import { DEFAULT_WHATSAPP_TEMPLATE } from '../../src/modules/identity/domain/whatsapp-template';
 import type { ConfirmationClaims, ConfirmationLinks, VerifiedConfirmation } from '../../src/modules/scheduling/application/ports/confirmation-links.port';
+import { RegisterPatientUseCase } from '../../src/modules/patients/application/use-cases/register-patient.use-case';
+import type { PatientRegistrar, QuickPatientInput } from '../../src/modules/scheduling/application/ports/patient-registrar.port';
+import { PatientsContextRegistrar } from '../../src/modules/scheduling/infrastructure/adapters/patients-context-registrar';
+import { InMemoryPatients } from '../patients/fakes';
 import { GenerateConfirmationLinkUseCase } from '../../src/modules/scheduling/application/use-cases/generate-confirmation-link.use-case';
 import { GetPublicConfirmationUseCase, RespondToConfirmationUseCase } from '../../src/modules/scheduling/application/use-cases/public-confirmation.use-case';
 
@@ -149,6 +153,31 @@ export class FakeConfirmationLinks implements ConfirmationLinks {
 
 const passthroughUow: UnitOfWork = { run: (work) => work() };
 
+/** Tracks nesting so tests can assert work happened inside a transaction. */
+export class TrackingUow implements UnitOfWork {
+  depth = 0;
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    this.depth++;
+    try { return await work(); } finally { this.depth--; }
+  }
+}
+
+/** Real Patients registration (domain rules included), mirrored into Scheduling's patient view. */
+export class RecordingRegistrar implements PatientRegistrar {
+  calls: { input: QuickPatientInput; inTransaction: boolean }[] = [];
+  constructor(
+    private readonly inner: PatientRegistrar,
+    private readonly view: FakePatients,
+    private readonly uow: TrackingUow,
+  ) {}
+  async register(input: QuickPatientInput) {
+    this.calls.push({ input, inTransaction: this.uow.depth > 0 });
+    const p = await this.inner.register(input);
+    this.view.add({ ...p, tenantId: 't-1' });
+    return p;
+  }
+}
+
 export function buildScheduling() {
   // Tuesday 2026-11-24 09:00 in São Paulo.
   const clock = new FakeClock(new Date('2026-11-24T12:00:00Z'));
@@ -178,14 +207,21 @@ export function buildScheduling() {
     },
   };
   const writer = new AppointmentWriter(appointments, recurrences, passthroughUow, events);
+  const uow = new TrackingUow();
+  const patientRecords = new InMemoryPatients();
+  const registrar = new RecordingRegistrar(
+    new PatientsContextRegistrar(new RegisterPatientUseCase(patientRecords, ctx, clock)),
+    patients,
+    uow,
+  );
   const links = new FakeConfirmationLinks(clock);
 
   patients.add({ id: 'p-1' });
   patients.add({ id: 'p-2', name: 'Bruno Lima', sessionPriceCents: 15000 });
 
   return {
-    clock, appointments, recurrences, patients, settings, events, ctx,
-    schedule: new ScheduleAppointmentUseCase(appointments, patients, settings, ctx, clock, writer),
+    clock, appointments, recurrences, patients, patientRecords, registrar, settings, events, ctx,
+    schedule: new ScheduleAppointmentUseCase(appointments, patients, settings, ctx, clock, registrar, uow, writer),
     update: new UpdateAppointmentUseCase(appointments, ctx, writer),
     reschedule: new RescheduleAppointmentUseCase(appointments, ctx, clock, writer),
     cancel: new CancelAppointmentUseCase(appointments, ctx, clock, writer),

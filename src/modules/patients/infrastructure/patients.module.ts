@@ -22,5 +22,7 @@ import { PrismaPatientRepository } from './persistence/prisma-patient.repository
     AppointmentCompletedSubscriber,
     { provide: PATIENT_REPOSITORY, useClass: PrismaPatientRepository },
   ],
+  // Used by Scheduling to register a patient while booking.
+  exports: [RegisterPatientUseCase],
 })
 export class PatientsModule {}

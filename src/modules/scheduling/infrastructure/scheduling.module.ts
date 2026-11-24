@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { PatientsModule } from '../../patients/infrastructure/patients.module';
+import { PATIENT_REGISTRAR } from '../application/ports/patient-registrar.port';
+import { PatientsContextRegistrar } from './adapters/patients-context-registrar';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../../config/env';
 import { REMINDER_SENDER } from '../application/ports/reminder-sender.port';
@@ -34,6 +37,7 @@ import { PrismaRecurrenceRuleRepository } from './persistence/prisma-recurrence-
 import { PrismaSchedulingPatients } from './persistence/prisma-scheduling-patients';
 
 @Module({
+  imports: [PatientsModule],
   controllers: [AppointmentsController, RecurrencesController, PublicConfirmationsController],
   providers: [
     AppointmentWriter,
@@ -57,6 +61,7 @@ import { PrismaSchedulingPatients } from './persistence/prisma-scheduling-patien
     { provide: RECURRENCE_RULE_REPOSITORY, useClass: PrismaRecurrenceRuleRepository },
     { provide: AGENDA_QUERY, useClass: PrismaAgendaQuery },
     { provide: SCHEDULING_PATIENTS, useClass: PrismaSchedulingPatients },
+    { provide: PATIENT_REGISTRAR, useClass: PatientsContextRegistrar },
     { provide: PRACTICE_SETTINGS, useClass: PrismaPracticeSettings },
   ],
 })

@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, type Clock } from '../../../../shared/application/ports/clock.port';
 import { TENANT_CONTEXT, type TenantContext } from '../../../../shared/application/ports/tenant-context.port';
+import { UNIT_OF_WORK, type UnitOfWork } from '../../../../shared/application/ports/unit-of-work.port';
+import { ValidationError } from '../../../../shared/domain/domain-error';
 import { Appointment } from '../../domain/appointment.entity';
 import type { Modality } from '../../domain/appointment-status';
 import {
@@ -13,13 +15,17 @@ import {
 import { RecurrenceRule, type RecurrenceFrequency } from '../../domain/recurrence-rule.entity';
 import { APPOINTMENT_REPOSITORY, type AppointmentRepository } from '../../domain/scheduling.repository';
 import { TimeSlot } from '../../domain/time-slot.vo';
+import { PATIENT_REGISTRAR, type PatientRegistrar, type QuickPatientInput } from '../ports/patient-registrar.port';
 import { PRACTICE_SETTINGS, type PracticeSettingsReader } from '../ports/practice-settings.port';
-import { SCHEDULING_PATIENTS, type SchedulingPatients } from '../ports/scheduling-patients.port';
+import { SCHEDULING_PATIENTS, type SchedulablePatient, type SchedulingPatients } from '../ports/scheduling-patients.port';
 import { AppointmentWriter } from './appointment-writer';
 import { conflictsFor } from './conflicts';
 
 export interface ScheduleAppointmentCommand {
-  patientId: string;
+  /** An existing patient. Exactly one of `patientId` / `newPatient`. */
+  patientId?: string;
+  /** Registers the patient on the spot (same transaction as the booking). */
+  newPatient?: QuickPatientInput;
   startsAt: Date;
   /** Defaults to the tenant's default duration. */
   durationMin?: number;
@@ -35,9 +41,15 @@ export interface ScheduleAppointmentResult {
   appointments: Appointment[];
   recurrence: RecurrenceRule | null;
   skipped: ConflictInfo[];
+  /** Set when the patient was registered by this booking. */
+  createdPatient: { id: string; name: string } | null;
 }
 
-/** RF06 (single session) and RF07 (weekly/biweekly series → individual occurrences), blocking overlaps (RF08). */
+/**
+ * RF06 (single session) and RF07 (weekly/biweekly series → individual occurrences), blocking overlaps (RF08).
+ * With `newPatient`, the patient is registered and booked atomically: any failure (conflict, missing price…)
+ * leaves no patient behind.
+ */
 @Injectable()
 export class ScheduleAppointmentUseCase {
   constructor(
@@ -46,16 +58,36 @@ export class ScheduleAppointmentUseCase {
     @Inject(PRACTICE_SETTINGS) private readonly settings: PracticeSettingsReader,
     @Inject(TENANT_CONTEXT) private readonly ctx: TenantContext,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(PATIENT_REGISTRAR) private readonly registrar: PatientRegistrar,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     private readonly writer: AppointmentWriter,
   ) {}
 
   async execute(cmd: ScheduleAppointmentCommand): Promise<ScheduleAppointmentResult> {
     const { tenantId } = this.ctx.require();
-    const now = this.clock.now();
+    if (!cmd.patientId === !cmd.newPatient) {
+      throw new ValidationError('PATIENT_REQUIRED', 'Informe um paciente existente ou os dados de um novo paciente.');
+    }
+    return this.uow.run(async () => {
+      const patient = cmd.newPatient ? await this.registrar.register(cmd.newPatient) : await this.existing(tenantId, cmd.patientId!);
+      const result = await this.book(tenantId, patient, cmd);
+      return { ...result, createdPatient: cmd.newPatient ? { id: patient.id, name: patient.name } : null };
+    });
+  }
 
-    const patient = await this.patients.findById(tenantId, cmd.patientId);
+  private async existing(tenantId: string, patientId: string): Promise<SchedulablePatient> {
+    const patient = await this.patients.findById(tenantId, patientId);
     if (!patient) throw new SchedulingPatientNotFound();
     if (patient.status !== 'ACTIVE') throw new PatientNotActive();
+    return patient;
+  }
+
+  private async book(
+    tenantId: string,
+    patient: SchedulablePatient,
+    cmd: ScheduleAppointmentCommand,
+  ): Promise<Omit<ScheduleAppointmentResult, 'createdPatient'>> {
+    const now = this.clock.now();
 
     const settings = await this.settings.get(tenantId);
     const durationMin = cmd.durationMin ?? settings.defaultDurationMin;

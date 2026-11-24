@@ -24,9 +24,20 @@ const CancelReasonSchema = z
 const duration = z.number().int().min(SLOT_MIN_DURATION).max(SLOT_MAX_DURATION);
 const price = z.number().int().min(0).max(APPOINTMENT_PRICE_MAX_CENTS);
 
+const NewPatientSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    phone: z.string().max(20).nullable().optional().describe('Telefone/WhatsApp'),
+    email: z.string().max(254).nullable().optional(),
+    cpf: z.string().max(14).nullable().optional().describe('Com ou sem pontuação'),
+  })
+  .strict()
+  .describe('Cadastro rápido: cria o paciente junto com o agendamento (demais dados podem ser completados depois)');
+
 export const CreateAppointmentSchema = z
   .object({
-    patientId: z.uuid(),
+    patientId: z.uuid().optional().describe('Paciente existente. Informe patientId **ou** newPatient'),
+    newPatient: NewPatientSchema.optional(),
     startsAt: instant,
     durationMin: duration.optional().describe('Padrão: duração padrão do consultório'),
     modality: ModalitySchema,
@@ -42,7 +53,11 @@ export const CreateAppointmentSchema = z
       .describe('Sem count/until, a série é gerada por ~6 meses'),
     skipConflicts: z.boolean().optional().describe('Série: agenda as datas livres e devolve as ocupadas em `skipped`'),
   })
-  .strict();
+  .strict()
+  .refine((b) => !b.patientId !== !b.newPatient, {
+    message: 'Informe patientId ou newPatient (apenas um).',
+    path: ['patientId'],
+  });
 export class CreateAppointmentDto extends createZodDto(CreateAppointmentSchema) {}
 
 export const UpdateAppointmentSchema = z
@@ -142,6 +157,10 @@ export const ScheduleResponseSchema = z.object({
     })
     .nullable(),
   skipped: z.array(ConflictSchema).describe('Datas da série não agendadas por conflito (com skipConflicts)'),
+  createdPatient: z
+    .object({ id: z.uuid(), name: z.string() })
+    .nullable()
+    .describe('Paciente cadastrado por este agendamento (com newPatient)'),
 });
 export class ScheduleResponseDto extends createZodDto(ScheduleResponseSchema) {}
 
