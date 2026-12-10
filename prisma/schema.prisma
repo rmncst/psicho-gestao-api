@@ -5,6 +5,9 @@ generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "cjs"
+  // Explicit: otherwise inferred from tsconfig.json, and a missing tsconfig yields ".ts" imports that break dist/.
+  importFileExtension    = ""
+  generatedFileExtension = "ts"
 }
 
 datasource db {
