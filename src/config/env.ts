@@ -10,6 +10,16 @@ export const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(3000),
     DATABASE_URL: z.string().url(),
+    /** PEM CA certificate of the database server (e.g. DigitalOcean Managed PostgreSQL). Set → TLS verified against it. */
+    DATABASE_CA_CERT: z.string().optional(),
+    /**
+     * Header carrying the real client IP, set by a trusted edge proxy (e.g. `do-connecting-ip` on
+     * DigitalOcean App Platform). Unset → req.ip comes from X-Forwarded-* trusted only from loopback (Nginx).
+     */
+    CLIENT_IP_HEADER: z
+      .string()
+      .optional()
+      .transform((v) => v?.trim().toLowerCase() || undefined),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET deve ter ao menos 32 caracteres'),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),

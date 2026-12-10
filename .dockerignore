@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+src/generated
+test
+deploy
+.git
+.idea
+.do
+.env
+.env.*
+*.log

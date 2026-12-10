@@ -8,6 +8,17 @@ import type { Env } from '../../../config/env';
 export type PrismaTx = Prisma.TransactionClient;
 
 /**
+ * With a CA certificate, TLS is verified against it. SSL params are stripped from the URL
+ * because node-postgres lets them override the explicit `ssl` option.
+ */
+export function poolConfig(databaseUrl: string, caCert?: string): { connectionString: string; ssl?: { ca: string } } {
+  if (!caCert) return { connectionString: databaseUrl };
+  const url = new URL(databaseUrl);
+  for (const p of ['sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'uselibpqcompat']) url.searchParams.delete(p);
+  return { connectionString: url.toString(), ssl: { ca: caCert.replace(/\\n/g, '\n') } };
+}
+
+/**
  * Wraps PrismaClient (composition, not inheritance: Prisma 7 model delegates are not
  * reachable through a subclass `this`). Repositories must always go through `db`, so
  * they transparently join a transaction opened by the UnitOfWork.
@@ -19,7 +30,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 
   constructor(config: ConfigService<Env, true>) {
     this.client = new PrismaClient({
-      adapter: new PrismaPg({ connectionString: config.get('DATABASE_URL', { infer: true }) }),
+      adapter: new PrismaPg(
+        poolConfig(config.get('DATABASE_URL', { infer: true }), config.get('DATABASE_CA_CERT', { infer: true })),
+      ),
     });
   }
 

@@ -6,3 +6,4 @@ src/generated/
 .env.*
 !.env.example
 *.log
+.do/app.local.yaml

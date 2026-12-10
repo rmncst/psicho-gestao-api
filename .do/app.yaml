@@ -1,0 +1,62 @@
+# DigitalOcean App Platform spec — see deploy/DIGITALOCEAN.md.
+# Values marked CHANGE_ME are secrets: fill them in a NON-committed copy (.do/app.local.yaml)
+# or in the console. Never commit real secret values here.
+name: psichogestao-api
+region: nyc
+
+databases:
+  - name: db
+    engine: PG
+    production: true
+    cluster_name: psichogestao-db # Managed PostgreSQL cluster created beforehand
+    db_name: psichogestao
+    db_user: psichogestao
+
+services:
+  - name: api
+    github:
+      repo: rmncst/psicho-gestao-api
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    http_port: 3000
+    # Keep exactly ONE instance: rate limiting and the reminder scheduler live in memory.
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    health_check:
+      http_path: /api/v1/health
+      initial_delay_seconds: 15
+    envs:
+      - { key: NODE_ENV, value: production, scope: RUN_TIME }
+      - { key: PORT, value: "3000", scope: RUN_TIME }
+      - { key: DATABASE_URL, value: "${db.DATABASE_URL}", scope: RUN_TIME }
+      - { key: DATABASE_CA_CERT, value: "${db.CA_CERT}", scope: RUN_TIME }
+      - { key: CLIENT_IP_HEADER, value: do-connecting-ip, scope: RUN_TIME }
+      - { key: JWT_ACCESS_SECRET, value: CHANGE_ME, type: SECRET, scope: RUN_TIME }
+      - { key: CLINICAL_MASTER_KEY, value: CHANGE_ME, type: SECRET, scope: RUN_TIME }
+      - { key: SMTP_URL, value: CHANGE_ME, type: SECRET, scope: RUN_TIME }
+      - { key: MAIL_FROM, value: "PsichoGestão <nao-responda@seudominio.com.br>", scope: RUN_TIME }
+      - { key: APP_URL, value: https://app.seudominio.com.br, scope: RUN_TIME }
+      - { key: CORS_ORIGINS, value: https://app.seudominio.com.br, scope: RUN_TIME }
+      - { key: COOKIE_SECURE, value: "true", scope: RUN_TIME }
+      - { key: COOKIE_SAMESITE, value: lax, scope: RUN_TIME }
+      - { key: COOKIE_DOMAIN, value: .seudominio.com.br, scope: RUN_TIME }
+      - { key: REMINDERS_ENABLED, value: "false", scope: RUN_TIME }
+
+jobs:
+  - name: migrate
+    kind: PRE_DEPLOY # runs before each deploy; a failure aborts the deploy
+    github:
+      repo: rmncst/psicho-gestao-api
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    run_command: node_modules/.bin/prisma migrate deploy
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    envs:
+      - { key: DATABASE_URL, value: "${db.DATABASE_URL}", scope: RUN_TIME }
+
+# domains:
+#   - domain: api.seudominio.com.br
+#     type: PRIMARY
