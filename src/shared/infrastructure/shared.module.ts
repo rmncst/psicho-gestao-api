@@ -10,6 +10,7 @@ import { UNIT_OF_WORK } from '../application/ports/unit-of-work.port';
 import { PrismaAuditTrail } from './audit/prisma-audit-trail';
 import { SystemClock } from './clock/system-clock';
 import { OutboxEventBus } from './events/outbox-event-bus';
+import { HealthController } from './http/health.controller';
 import { LogMailer } from './mail/log-mailer';
 import { SmtpMailer } from './mail/smtp-mailer';
 import { PrismaUnitOfWork } from './prisma/prisma-unit-of-work';
@@ -18,6 +19,7 @@ import { AlsTenantContext } from './tenant/als-tenant-context';
 
 @Global()
 @Module({
+  controllers: [HealthController],
   providers: [
     PrismaService,
     AlsTenantContext,
