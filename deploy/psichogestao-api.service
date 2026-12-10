@@ -1,0 +1,33 @@
+[Unit]
+Description=PsichoGestão API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=psicho
+Group=psicho
+WorkingDirectory=/opt/psichogestao/current
+EnvironmentFile=/opt/psichogestao/shared/.env
+ExecStart=/usr/bin/node dist/main.js
+Restart=always
+RestartSec=5
+# Nest's enableShutdownHooks() handles SIGTERM (closes Prisma, stops the reminder timer).
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# Hardening: the API only needs to read its release dir and talk to the network.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
