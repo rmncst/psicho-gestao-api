@@ -9,7 +9,7 @@ export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(3000),
-    DATABASE_URL: z.string().url(),
+    DATABASE_URL: z.string(),
     /** PEM CA certificate of the database server (e.g. DigitalOcean Managed PostgreSQL). Set → TLS verified against it. */
     DATABASE_CA_CERT: z.string().optional(),
     /**
