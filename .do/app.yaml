@@ -29,7 +29,7 @@ services:
     envs:
       - { key: NODE_ENV, value: production, scope: RUN_TIME }
       - { key: PORT, value: "3000", scope: RUN_TIME }
-      - { key: DATABASE_URL, value: "${db.DATABASE_URL}", scope: RUN_TIME }
+      - { key: DATABASE_URL, value: "${db.DATABASE_URL}", scope: RUN_TIME
       - { key: DATABASE_CA_CERT, value: "${db.CA_CERT}", scope: RUN_TIME }
       - { key: CLIENT_IP_HEADER, value: do-connecting-ip, scope: RUN_TIME }
       - { key: JWT_ACCESS_SECRET, value: CHANGE_ME, type: SECRET, scope: RUN_TIME }
