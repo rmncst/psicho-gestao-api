@@ -25,6 +25,9 @@ export interface TenantSettings {
   /** RF24 — issuer CPF/CNPJ (digits) and address printed on receipts. */
   taxId: string | null;
   addressLine: string | null;
+  /** Agenda display window, in whole hours of the tenant's timezone: [start, end). */
+  agendaStartHour: number;
+  agendaEndHour: number;
 }
 
 export interface TenantProps extends TenantSettings {
@@ -41,6 +44,8 @@ export const DEFAULT_DURATION_MIN = 50;
 export const DURATION_MIN = 10;
 export const DURATION_MAX = 240;
 export const SESSION_PRICE_MAX_CENTS = 10_000_00; // R$ 10.000,00
+export const DEFAULT_AGENDA_START_HOUR = 7;
+export const DEFAULT_AGENDA_END_HOUR = 21;
 
 /** Workspace of a psychologist/clinic. Invariant: exactly one OWNER. */
 export class Tenant extends AggregateRoot<UniqueId> {
@@ -60,6 +65,8 @@ export class Tenant extends AggregateRoot<UniqueId> {
       autoReminders: false,
       taxId: null,
       addressLine: null,
+      agendaStartHour: DEFAULT_AGENDA_START_HOUR,
+      agendaEndHour: DEFAULT_AGENDA_END_HOUR,
       memberships: [{ id: newId(), userId: input.ownerId, role: 'OWNER' }],
       createdAt: now,
     });
@@ -92,6 +99,9 @@ export class Tenant extends AggregateRoot<UniqueId> {
     if (patch.autoReminders !== undefined) next.autoReminders = patch.autoReminders;
     if (patch.taxId !== undefined) next.taxId = patch.taxId === null ? null : validTaxId(patch.taxId);
     if (patch.addressLine !== undefined) next.addressLine = validAddressLine(patch.addressLine);
+    if (patch.agendaStartHour !== undefined) next.agendaStartHour = patch.agendaStartHour;
+    if (patch.agendaEndHour !== undefined) next.agendaEndHour = patch.agendaEndHour;
+    validAgendaHours(next.agendaStartHour, next.agendaEndHour);
     Object.assign(this.props, next);
     this.addEvent({ type: 'TenantSettingsUpdated', occurredAt: now, tenantId: this.id, payload: {} });
   }
@@ -127,6 +137,8 @@ export class Tenant extends AggregateRoot<UniqueId> {
   get autoReminders(): boolean { return this.props.autoReminders; }
   get taxId(): string | null { return this.props.taxId; }
   get addressLine(): string | null { return this.props.addressLine; }
+  get agendaStartHour(): number { return this.props.agendaStartHour; }
+  get agendaEndHour(): number { return this.props.agendaEndHour; }
   get effectiveWhatsappTemplate(): string { return this.props.whatsappTemplate ?? DEFAULT_WHATSAPP_TEMPLATE; }
   get memberships(): readonly Membership[] { return this.props.memberships; }
   get createdAt(): Date { return this.props.createdAt; }
@@ -164,6 +176,14 @@ function validAddressLine(raw: string | null): string | null {
   const value = raw?.trim().replace(/\s+/g, ' ') || null;
   if (value && value.length > 200) throw new ValidationError('INVALID_ADDRESS', 'Endereço com mais de 200 caracteres.');
   return value;
+}
+
+/** Start and end are checked together, so a patch may move either side alone. */
+function validAgendaHours(start: number, end: number): void {
+  const isHour = (h: number) => Number.isInteger(h) && h >= 0 && h <= 24;
+  if (!isHour(start) || !isHour(end) || start >= end) {
+    throw new ValidationError('INVALID_AGENDA_HOURS', 'O horário da agenda deve começar antes de terminar, entre 0h e 24h.');
+  }
 }
 
 function validName(raw: string): string {

@@ -43,6 +43,9 @@ model Tenant {
   /// RF24 — issuer data printed on receipts (CPF/CNPJ digits, address).
   taxId               String?   @map("tax_id")
   addressLine         String?   @map("address_line")
+  /// Agenda display window, whole hours in `timezone`: [start, end).
+  agendaStartHour     Int       @default(7) @map("agenda_start_hour") @db.SmallInt
+  agendaEndHour       Int       @default(21) @map("agenda_end_hour") @db.SmallInt
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)

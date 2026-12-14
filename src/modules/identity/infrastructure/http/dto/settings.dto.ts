@@ -17,6 +17,8 @@ export const UpdateSettingsSchema = z
     autoReminders: z.boolean().describe('Lembretes automáticos por WhatsApp (RF23), se a integração estiver ativa'),
     taxId: z.string().max(18).nullable().describe('CPF/CNPJ do emissor dos recibos'),
     addressLine: z.string().max(200).nullable().describe('Endereço impresso nos recibos'),
+    agendaStartHour: z.number().int().min(0).max(23).describe('Hora inicial exibida na agenda (0–23)'),
+    agendaEndHour: z.number().int().min(1).max(24).describe('Hora final exibida na agenda (1–24, exclusiva); maior que a inicial'),
   })
   .partial()
   .strict();
@@ -34,5 +36,7 @@ export const SettingsResponseSchema = z.object({
   autoReminders: z.boolean(),
   taxId: z.string().nullable().describe('Só dígitos'),
   addressLine: z.string().nullable(),
+  agendaStartHour: z.number().int().min(0).max(23).describe('Hora inicial exibida na agenda'),
+  agendaEndHour: z.number().int().min(1).max(24).describe('Hora final exibida na agenda (exclusiva)'),
 });
 export class SettingsResponseDto extends createZodDto(SettingsResponseSchema) {}

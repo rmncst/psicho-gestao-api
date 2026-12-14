@@ -24,6 +24,8 @@ export class PrismaTenantRepository implements TenantRepository {
       autoReminders: row.autoReminders,
       taxId: row.taxId,
       addressLine: row.addressLine,
+      agendaStartHour: row.agendaStartHour,
+      agendaEndHour: row.agendaEndHour,
       createdAt: row.createdAt,
       memberships: row.memberships.map((m) => ({ id: m.id, userId: m.userId, role: m.role })),
     });
@@ -50,6 +52,8 @@ export class PrismaTenantRepository implements TenantRepository {
       autoReminders: tenant.autoReminders,
       taxId: tenant.taxId,
       addressLine: tenant.addressLine,
+      agendaStartHour: tenant.agendaStartHour,
+      agendaEndHour: tenant.agendaEndHour,
     };
     await db.tenant.upsert({
       where: { id: tenant.id },

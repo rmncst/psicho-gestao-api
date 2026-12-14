@@ -20,6 +20,16 @@ describe('Settings', () => {
     expect(t.chargeNoShow).toBe(false);
     expect(t.whatsappTemplate).toBeNull();
     expect(t.effectiveWhatsappTemplate).toBe(DEFAULT_WHATSAPP_TEMPLATE);
+    expect(t.agendaStartHour).toBe(7);
+    expect(t.agendaEndHour).toBe(21);
+  });
+
+  it('updates the agenda window, one side at a time', async () => {
+    const id = await signedIn();
+    await id.updateSettings.execute({ agendaStartHour: 6, agendaEndHour: 23 });
+    await id.updateSettings.execute({ agendaEndHour: 24 });
+    const t = await id.getSettings.execute();
+    expect(t).toMatchObject({ agendaStartHour: 6, agendaEndHour: 24 });
   });
 
   it('updates price, duration, timezone and template', async () => {
@@ -51,6 +61,10 @@ describe('Settings', () => {
     ['template without {link}', { whatsappTemplate: 'Olá {primeiroNome}' }],
     ['template with unknown placeholder', { whatsappTemplate: 'Olá {nomeCompleto} {link}' }],
     ['blank name', { name: '   ' }],
+    ['agenda ending before it starts', { agendaStartHour: 18, agendaEndHour: 9 }],
+    ['agenda start after the current end', { agendaStartHour: 21 }],
+    ['agenda end past midnight', { agendaEndHour: 25 }],
+    ['fractional agenda hour', { agendaStartHour: 7.5 }],
   ])('rejects %s and changes nothing', async (_, patch) => {
     const id = await signedIn();
     await expect(id.updateSettings.execute({ timezone: 'America/Recife', ...patch })).rejects.toBeInstanceOf(ValidationError);

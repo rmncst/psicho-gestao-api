@@ -43,5 +43,7 @@ function present(t: Tenant) {
     autoReminders: t.autoReminders,
     taxId: t.taxId,
     addressLine: t.addressLine,
+    agendaStartHour: t.agendaStartHour,
+    agendaEndHour: t.agendaEndHour,
   };
 }
