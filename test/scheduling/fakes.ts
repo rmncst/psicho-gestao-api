@@ -49,6 +49,11 @@ export class InMemoryAppointments implements AppointmentRepository {
     return this.findById(tenantId, id);
   }
 
+  async findByConfirmationToken(token: string) {
+    const row = [...this.rows.values()].find((r) => r.confirmationTokenId === token);
+    return row ? this.load(row) : null;
+  }
+
   async findOverlapping(tenantId: string, slots: TimeSlot[], ignoreIds: string[] = []) {
     return [...this.rows.values()]
       .filter((r) => r.tenantId === tenantId && BLOCKING_STATUSES.includes(r.status) && !ignoreIds.includes(r.id))
@@ -133,16 +138,19 @@ export class RecordingEventBus implements EventBus {
   types() { return this.events.map((e) => e.type); }
 }
 
-/** Token = base64url(JSON claims + exp); "expired" once the fake clock passes exp. */
+/** Legacy token = "legacy." + base64url(JSON claims + exp); "expired" once the fake clock passes exp. */
 export class FakeConfirmationLinks implements ConfirmationLinks {
   constructor(private readonly clock: FakeClock) {}
-  async issue(claims: ConfirmationClaims, expiresAt: Date) {
-    const token = Buffer.from(JSON.stringify({ ...claims, exp: expiresAt.getTime() })).toString('base64url');
-    return { token, url: `https://app.test/c/${token}` };
+  url(code: string) {
+    return `https://app.test/c/${code}`;
   }
-  async verify(token: string): Promise<VerifiedConfirmation> {
+  legacyToken(claims: ConfirmationClaims, expiresAt: Date) {
+    return `legacy.${Buffer.from(JSON.stringify({ ...claims, exp: expiresAt.getTime() })).toString('base64url')}`;
+  }
+  async verifyLegacy(token: string): Promise<VerifiedConfirmation> {
     try {
-      const { exp, ...claims } = JSON.parse(Buffer.from(token, 'base64url').toString()) as ConfirmationClaims & { exp: number };
+      if (!token.startsWith('legacy.')) return { status: 'invalid' };
+      const { exp, ...claims } = JSON.parse(Buffer.from(token.slice(7), 'base64url').toString()) as ConfirmationClaims & { exp: number };
       if (!claims.appointmentId || !claims.tenantId || !claims.tokenId) return { status: 'invalid' };
       return this.clock.now().getTime() >= exp ? { status: 'expired' } : { status: 'valid', claims };
     } catch {

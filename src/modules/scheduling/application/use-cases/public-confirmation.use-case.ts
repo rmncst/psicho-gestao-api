@@ -5,6 +5,7 @@ import { firstName } from '../../../../shared/domain/text';
 import type { Appointment } from '../../domain/appointment.entity';
 import type { ConfirmationStatus, Modality } from '../../domain/appointment-status';
 import { isFinal } from '../../domain/appointment-status';
+import { isConfirmationCode } from '../../domain/confirmation-code';
 import {
   ConfirmationLinkExpired,
   ConfirmationLinkInvalid,
@@ -40,9 +41,18 @@ abstract class PublicConfirmationBase {
     protected readonly clock: Clock,
   ) {}
 
-  /** Verifies the token and loads its appointment. tenantId comes from the signed token (no session). */
+  /**
+   * Finds the appointment of a link (no session: the tenant comes from the appointment row).
+   * Short codes are looked up directly; legacy JWT links are verified first.
+   */
   protected async resolve(token: string): Promise<{ claims: ConfirmationClaims; appointment: Appointment }> {
-    const verified = await this.links.verify(token);
+    if (isConfirmationCode(token)) {
+      const appointment = await this.appointments.findByConfirmationToken(token);
+      if (!appointment) throw new ConfirmationLinkInvalid();
+      if (this.clock.now() >= appointment.startsAt) throw new ConfirmationLinkExpired();
+      return { claims: { appointmentId: appointment.id, tenantId: appointment.tenantId, tokenId: token }, appointment };
+    }
+    const verified = await this.links.verifyLegacy(token);
     if (verified.status === 'expired') throw new ConfirmationLinkExpired();
     if (verified.status === 'invalid') throw new ConfirmationLinkInvalid();
     const { claims } = verified;

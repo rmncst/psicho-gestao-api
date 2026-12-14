@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, type Clock } from '../../../../shared/application/ports/clock.port';
 import { TENANT_CONTEXT, type TenantContext } from '../../../../shared/application/ports/tenant-context.port';
-import { newId } from '../../../../shared/domain/unique-id';
 import type { Appointment } from '../../domain/appointment.entity';
+import { newConfirmationCode } from '../../domain/confirmation-code';
 import { renderConfirmationMessage, whatsappUrl } from '../../domain/confirmation-message';
 import { SchedulingPatientNotFound } from '../../domain/errors/scheduling.errors';
 import { APPOINTMENT_REPOSITORY, type AppointmentRepository } from '../../domain/scheduling.repository';
@@ -28,7 +28,7 @@ export interface IssuedConfirmationLink extends ConfirmationLinkResult {
 }
 
 /**
- * RF10 — "Enviar WhatsApp" / "Reenviar lembrete" (CONTEXT §8): signs a link that expires at the
+ * RF10 — "Enviar WhatsApp" / "Reenviar lembrete" (CONTEXT §8): issues a short link that expires at the
  * session start, marks confirmation as SENT and builds the wa.me URL from the tenant's template.
  * Nothing is sent by the server; the front opens the URL.
  */
@@ -44,24 +44,24 @@ export class GenerateConfirmationLinkUseCase {
     private readonly writer: AppointmentWriter,
   ) {}
 
-  async execute(cmd: { id: string }): Promise<ConfirmationLinkResult> {
+  async execute(cmd: { id: string; origin?: string }): Promise<ConfirmationLinkResult> {
     const { tenantId } = this.ctx.require();
-    const r = await this.issue(tenantId, cmd.id);
+    const r = await this.issue(tenantId, cmd.id, cmd.origin);
     return { appointment: r.appointment, confirmationUrl: r.confirmationUrl, message: r.message, whatsappUrl: r.whatsappUrl, expiresAt: r.expiresAt };
   }
 
   /** Also used by the automatic reminder job (RF23), which has no request context. */
-  async issue(tenantId: string, id: string): Promise<IssuedConfirmationLink> {
+  async issue(tenantId: string, id: string, origin?: string): Promise<IssuedConfirmationLink> {
     const appointment = await loadAppointment(this.appointments, tenantId, id);
-    const tokenId = newId();
-    appointment.issueConfirmationLink(tokenId, this.clock.now());
+    const code = newConfirmationCode();
+    appointment.issueConfirmationLink(code, this.clock.now());
 
     const patient = await this.patients.findById(tenantId, appointment.patientId);
     if (!patient) throw new SchedulingPatientNotFound();
     const settings = await this.settings.get(tenantId);
 
     const expiresAt = appointment.startsAt;
-    const { url } = await this.links.issue({ appointmentId: appointment.id, tenantId, tokenId }, expiresAt);
+    const url = this.links.url(code, origin);
     const message = renderConfirmationMessage(settings.whatsappTemplate, {
       patientName: patient.name,
       startsAt: appointment.startsAt,

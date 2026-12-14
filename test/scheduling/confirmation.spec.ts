@@ -132,13 +132,36 @@ describe('Public confirmation (RF11)', () => {
     await expect(s.publicView.execute({ token })).rejects.toBeInstanceOf(ConfirmationLinkExpired);
   });
 
-  it('rejects forged / tampered tokens and tokens pointing at another tenant', async () => {
+  it('issues a short alphanumeric code as the link', async () => {
+    const { s, appt } = await setup();
+    const { confirmationUrl } = await s.sendLink.execute({ id: appt.id });
+    expect(confirmationUrl).toMatch(/^https:\/\/app\.test\/c\/[A-Za-z0-9]{16}$/);
+    expect((await s.appointments.findById('t-1', appt.id))!.confirmationTokenId).toBe(tokenOf(confirmationUrl));
+  });
+
+  it('rejects unknown codes and garbage', async () => {
     const { s, appt } = await setup();
     await s.sendLink.execute({ id: appt.id });
     await expect(s.publicView.execute({ token: 'garbage' })).rejects.toBeInstanceOf(ConfirmationLinkInvalid);
-    const forged = (await s.links.issue({ appointmentId: appt.id, tenantId: 't-1', tokenId: 'guess' }, WED_14H)).token;
+    await expect(s.publicView.execute({ token: 'AAAAAAAAAAAAAAAA' })).rejects.toBeInstanceOf(ConfirmationLinkInvalid);
+  });
+
+  it('still accepts legacy signed links issued before short codes', async () => {
+    const { s, appt } = await setup();
+    // Simulates a row written before the change: the jti of a signed link is the current token.
+    const legacyId = '0b9e3c1e-2d4f-4a8b-9c6d-1e2f3a4b5c6d';
+    const a = (await s.appointments.findById('t-1', appt.id))!;
+    a.issueConfirmationLink(legacyId, s.clock.now());
+    await s.appointments.save(a);
+
+    const legacy = s.links.legacyToken({ appointmentId: appt.id, tenantId: 't-1', tokenId: legacyId }, WED_14H);
+    await expect(s.publicView.execute({ token: legacy })).resolves.toMatchObject({ firstName: 'Ana', canRespond: true });
+
+    const forged = s.links.legacyToken({ appointmentId: appt.id, tenantId: 't-1', tokenId: 'guess' }, WED_14H);
     await expect(s.publicView.execute({ token: forged })).rejects.toBeInstanceOf(ConfirmationLinkInvalid);
-    const otherTenant = (await s.links.issue({ appointmentId: appt.id, tenantId: 't-2', tokenId: appt.id }, WED_14H)).token;
+    const otherTenant = s.links.legacyToken({ appointmentId: appt.id, tenantId: 't-2', tokenId: legacyId }, WED_14H);
     await expect(s.publicView.execute({ token: otherTenant })).rejects.toBeInstanceOf(ConfirmationLinkInvalid);
+
+    await expect(s.publicRespond.execute({ token: legacy, answer: 'CONFIRM' })).resolves.toMatchObject({ confirmation: 'CONFIRMED' });
   });
 });

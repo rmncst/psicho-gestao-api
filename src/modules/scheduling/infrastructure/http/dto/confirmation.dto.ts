@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { CONFIRMATION_STATUSES, MODALITIES } from '../../../domain/appointment-status';
 import { AppointmentResponseSchema } from './appointment.dto';
 
-export const ConfirmationTokenParamSchema = z.object({ token: z.string().min(16).max(1024).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/) });
+/** Short code (`[A-Za-z0-9]{16}`) or a legacy JWT link. */
+export const ConfirmationTokenParamSchema = z.object({
+  token: z.string().min(16).max(1024).regex(/^(?:[A-Za-z0-9]{16}|[\w-]+\.[\w-]+\.[\w-]+)$/),
+});
 export class ConfirmationTokenParamDto extends createZodDto(ConfirmationTokenParamSchema) {}
 
 export const RespondConfirmationSchema = z
@@ -25,7 +28,7 @@ export class PublicConfirmationResponseDto extends createZodDto(PublicConfirmati
 
 export const ConfirmationLinkResponseSchema = z.object({
   appointment: AppointmentResponseSchema,
-  confirmationUrl: z.url().describe('APP_URL/c/<token>'),
+  confirmationUrl: z.url().describe('<origem>/c/<código>'),
   message: z.string().describe('Mensagem renderizada a partir do modelo do consultório'),
   whatsappUrl: z.url().nullable().describe('https://wa.me/…; null se o paciente (ou responsável) não tem telefone'),
   expiresAt: z.iso.datetime().describe('= início da sessão'),

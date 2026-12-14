@@ -39,7 +39,7 @@ export interface AppointmentProps {
   confirmationSentAt: Date | null;
   confirmedAt: Date | null;
   /** id (jti) of the only confirmation link that is still valid; a new link supersedes the previous one. */
-  confirmationTokenId: UniqueId | null;
+  confirmationTokenId: string | null;
   /** When the patient answered through the current link (each link answers once). */
   confirmationRespondedAt: Date | null;
   cancelReason: CancelReason | null;
@@ -147,7 +147,7 @@ export class Appointment extends AggregateRoot<UniqueId> {
    * RF10 — a new confirmation link was generated (first send or "Reenviar lembrete").
    * Supersedes any previous link. A confirmed session stays confirmed (the message works as a reminder).
    */
-  issueConfirmationLink(tokenId: UniqueId, now: Date): void {
+  issueConfirmationLink(tokenId: string, now: Date): void {
     this.assertOpen();
     if (now.getTime() >= this.startsAt.getTime()) throw new AppointmentAlreadyStarted();
     this.props.confirmationTokenId = tokenId;
@@ -158,7 +158,7 @@ export class Appointment extends AggregateRoot<UniqueId> {
   }
 
   /** Whether `tokenId` is the current link of this appointment. */
-  acceptsConfirmationToken(tokenId: UniqueId): boolean {
+  acceptsConfirmationToken(tokenId: string): boolean {
     return this.props.confirmationTokenId !== null && this.props.confirmationTokenId === tokenId;
   }
 
@@ -171,7 +171,7 @@ export class Appointment extends AggregateRoot<UniqueId> {
    * RF11 — patient's answer on the public page. CONFIRM confirms the session; DECLINE only flags it
    * (the professional decides whether to cancel — CONTEXT §8). Single use per link.
    */
-  respondToConfirmation(tokenId: UniqueId, answer: 'CONFIRM' | 'DECLINE', now: Date): void {
+  respondToConfirmation(tokenId: string, answer: 'CONFIRM' | 'DECLINE', now: Date): void {
     if (!this.acceptsConfirmationToken(tokenId)) throw new ConfirmationLinkInvalid();
     if (this.props.confirmationRespondedAt) throw new ConfirmationAlreadyAnswered();
     if (isFinal(this.props.status) || now.getTime() >= this.startsAt.getTime()) throw new ConfirmationClosed();
@@ -251,7 +251,7 @@ export class Appointment extends AggregateRoot<UniqueId> {
   get confirmation(): ConfirmationStatus { return this.props.confirmation; }
   get confirmationSentAt(): Date | null { return this.props.confirmationSentAt; }
   get confirmedAt(): Date | null { return this.props.confirmedAt; }
-  get confirmationTokenId(): UniqueId | null { return this.props.confirmationTokenId; }
+  get confirmationTokenId(): string | null { return this.props.confirmationTokenId; }
   get confirmationRespondedAt(): Date | null { return this.props.confirmationRespondedAt; }
   get cancelReason(): CancelReason | null { return this.props.cancelReason; }
   get canceledAt(): Date | null { return this.props.canceledAt; }

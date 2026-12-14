@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiConflictResponse, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
 import { CancelAppointmentUseCase } from '../../application/use-cases/cancel-appointment.use-case';
@@ -124,8 +124,8 @@ export class AppointmentsController {
   @Post(':id/confirmation-link')
   @HttpCode(HttpStatus.OK)
   @ZodResponse({ status: 200, type: ConfirmationLinkResponseDto, description: 'Gera link público + URL wa.me; confirmation passa a SENT' })
-  async confirmationLink(@Param('id', ParseUUIDPipe) id: string) {
-    const r = await this.generateConfirmationLink.execute({ id });
+  async confirmationLink(@Param('id', ParseUUIDPipe) id: string, @Headers('origin') origin?: string) {
+    const r = await this.generateConfirmationLink.execute({ id, origin });
     return {
       appointment: presentAppointment(r.appointment),
       confirmationUrl: r.confirmationUrl,

@@ -27,7 +27,7 @@ import { RescheduleAppointmentUseCase } from '../application/use-cases/reschedul
 import { ScheduleAppointmentUseCase } from '../application/use-cases/schedule-appointment.use-case';
 import { UpdateAppointmentUseCase } from '../application/use-cases/update-appointment.use-case';
 import { APPOINTMENT_REPOSITORY, RECURRENCE_RULE_REPOSITORY } from '../domain/scheduling.repository';
-import { JwtConfirmationLinks } from './adapters/jwt-confirmation-links';
+import { PublicConfirmationLinks } from './adapters/public-confirmation-links';
 import { AppointmentsController, RecurrencesController } from './http/appointments.controller';
 import { PublicConfirmationsController } from './http/public-confirmations.controller';
 import { PrismaAgendaQuery } from './persistence/prisma-agenda.query';
@@ -52,7 +52,7 @@ import { PrismaSchedulingPatients } from './persistence/prisma-scheduling-patien
     GenerateConfirmationLinkUseCase,
     GetPublicConfirmationUseCase,
     RespondToConfirmationUseCase,
-    { provide: CONFIRMATION_LINKS, useClass: JwtConfirmationLinks },
+    { provide: CONFIRMATION_LINKS, useClass: PublicConfirmationLinks },
     SendDueRemindersUseCase,
     ReminderScheduler,
     { provide: REMINDER_SENDER, useClass: MetaWhatsAppReminderSender },

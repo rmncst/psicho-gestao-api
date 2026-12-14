@@ -21,6 +21,11 @@ export class PrismaAppointmentRepository implements AppointmentRepository {
     return this.findById(tenantId, id);
   }
 
+  async findByConfirmationToken(token: string): Promise<Appointment | null> {
+    const row = await this.prisma.db.appointment.findUnique({ where: { confirmationTokenId: token } });
+    return row ? appointmentToDomain(row) : null;
+  }
+
   async findOverlapping(tenantId: string, slots: TimeSlot[], ignoreIds: string[] = []): Promise<OccupiedSlot[]> {
     if (slots.length === 0) return [];
     return this.prisma.db.appointment.findMany({

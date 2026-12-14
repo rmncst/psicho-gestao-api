@@ -14,6 +14,8 @@ export interface AppointmentRepository {
   findById(tenantId: UniqueId, id: UniqueId): Promise<Appointment | null>;
   /** Same as findById but row-locks it until the surrounding transaction ends (call inside a UnitOfWork). */
   findByIdForUpdate(tenantId: UniqueId, id: UniqueId): Promise<Appointment | null>;
+  /** RF11 — the appointment whose current confirmation link is `token`, in any tenant (public page). */
+  findByConfirmationToken(token: string): Promise<Appointment | null>;
   /** Non-canceled appointments overlapping any of `slots`, excluding `ignoreIds`. */
   findOverlapping(tenantId: UniqueId, slots: TimeSlot[], ignoreIds?: UniqueId[]): Promise<OccupiedSlot[]>;
   /** Still-open (SCHEDULED/CONFIRMED) occurrences of a series starting at or after `from`. */

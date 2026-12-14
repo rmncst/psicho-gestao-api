@@ -257,8 +257,9 @@ model Appointment {
   confirmationStatus      ConfirmationStatus @default(PENDING) @map("confirmation_status")
   confirmationSentAt      DateTime?          @map("confirmation_sent_at") @db.Timestamptz(3)
   confirmedAt             DateTime?          @map("confirmed_at") @db.Timestamptz(3)
-  /// jti of the only valid confirmation link (RF10); replaced on every new link.
-  confirmationTokenId     String?            @map("confirmation_token_id") @db.Uuid
+  /// Code of the only valid confirmation link (RF10, `/c/<code>`); replaced on every new link.
+  /// Legacy rows hold the jti (UUID) of a signed JWT link.
+  confirmationTokenId     String?            @unique @map("confirmation_token_id")
   /// When the patient answered through the current link (single use, RF11).
   confirmationRespondedAt DateTime?          @map("confirmation_responded_at") @db.Timestamptz(3)
   /// RF23 — automatic reminder sent (or being sent) for this appointment.

@@ -3,15 +3,23 @@ import type { UniqueId } from '../../../../shared/domain/unique-id';
 export interface ConfirmationClaims {
   appointmentId: UniqueId;
   tenantId: UniqueId;
-  /** Link id (jti); must match the appointment's current link. */
-  tokenId: UniqueId;
+  /** Link id; must match the appointment's current link. */
+  tokenId: string;
 }
 
 export type VerifiedConfirmation = { status: 'valid'; claims: ConfirmationClaims } | { status: 'expired' } | { status: 'invalid' };
 
-/** Signed, expiring public links for RF10/RF11 (`APP_URL/c/<token>`). */
+/** Public links for RF10/RF11: `<origin>/c/<code>`. */
 export interface ConfirmationLinks {
-  issue(claims: ConfirmationClaims, expiresAt: Date): Promise<{ token: string; url: string }>;
-  verify(token: string): Promise<VerifiedConfirmation>;
+  /**
+   * `origin` is the web app origin the request came from; used as the link's base when it is an
+   * allowed origin, otherwise APP_URL is used.
+   */
+  url(code: string, origin?: string): string;
+  /**
+   * Legacy signed (JWT) links, issued before short codes. Kept so links already sent keep working;
+   * they all expire at their session start, so this can be removed once those sessions have passed.
+   */
+  verifyLegacy(token: string): Promise<VerifiedConfirmation>;
 }
 export const CONFIRMATION_LINKS = Symbol('ConfirmationLinks');

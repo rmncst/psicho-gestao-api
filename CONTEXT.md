@@ -89,7 +89,7 @@ O planejamento usa **PsicoGestão** (marcado como provisório); o logo, os prot�
 | RF08 | Agenda | Visões dia/semana/mês; bloqueio de conflito de horário | MVP |
 | RF09 | Agenda | Marcar realizada, falta (no-show) ou cancelada (por paciente/profissional) | MVP |
 | RF10 | Confirmação | Gerar link `wa.me` com mensagem pré-preenchida + link público de confirmação | MVP |
-| RF11 | Confirmação | Página pública: paciente confirma ou pede cancelamento, sem login, via token assinado | MVP |
+| RF11 | Confirmação | Página pública: paciente confirma ou pede cancelamento, sem login, via link de uso único | MVP |
 | RF12 | Prontuário | Registrar evolução de cada sessão realizada (texto rico, data, tipo) | MVP |
 | RF13 | Prontuário | Anamnese e histórico cronológico de evoluções | MVP |
 | RF14 | Prontuário | Evolução imutável após assinatura; correção = adendo com auditoria | MVP |
@@ -465,9 +465,9 @@ Convenções: valores monetários sempre `*Cents` (inteiro); datas ISO-8601 UTC;
 
 1. Psicólogo clica **Enviar WhatsApp** (painel) ou **Reenviar lembrete** (agenda).
 2. Front → `POST /appointments/:id/confirmation-link`.
-3. Back gera JWT de uso único (`appointmentId`, `tenantId`, exp = início da consulta), grava `confirmation_status = SENT`, monta mensagem pelo template do tenant.
+3. Back gera um código aleatório de uso único (16 caracteres alfanuméricos, gravado em `confirmation_token_id`; expira no início da consulta; um novo link invalida o anterior), grava `confirmation_status = SENT`, monta mensagem pelo template do tenant.
 4. Back retorna `https://wa.me/55DDDNUMERO?text=<mensagem codificada>`; front abre em nova aba.
-5. Mensagem contém `https://<APP_URL>/c/<token>`.
+5. Mensagem contém `https://<origem>/c/<código>` — origem = domínio do front que fez a requisição, se estiver em `APP_URL`/`CORS_ORIGINS`; senão `APP_URL` (lembretes automáticos sempre usam `APP_URL`). Links JWT antigos seguem aceitos até expirarem.
 6. Paciente vê **só primeiro nome, data, horário e modalidade**; clica **Confirmar** ou **Não poderei ir**.
 7. Back executa `ConfirmAppointmentUseCase` ou registra `DECLINED`; painel atualiza no próximo refetch.
 
