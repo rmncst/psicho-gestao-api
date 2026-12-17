@@ -44,9 +44,9 @@ openssl rand -base64 32   # CLINICAL_MASTER_KEY
 > **Faça backup da `CLINICAL_MASTER_KEY` fora do DigitalOcean** (gerenciador de senhas, cofre).
 > Sem ela, os prontuários criptografados não podem ser recuperados.
 
-**SMTP:** o DO costuma bloquear as portas SMTP de saída (25/465/587). Use um provedor que aceite a
-**porta 2525** (Brevo, Mailgun, SendGrid, Postmark…), ex.:
-`smtp://USUARIO:SENHA@smtp-relay.brevo.com:2525`.
+**E-mail:** o envio usa a API HTTP do [Resend](https://resend.com) (o DO costuma bloquear as portas
+SMTP de saída 25/465/587). No Resend, verifique o domínio do `MAIL_FROM` (registros SPF/DKIM no DNS) e
+crie uma API key com permissão *Sending access* → `RESEND_API_KEY`.
 
 ## 4. Criar o app
 
@@ -55,7 +55,7 @@ Copie a especificação para um arquivo **não versionado** (está no `.gitignor
 ```bash
 cp .do/app.yaml .do/app.local.yaml
 # edite .do/app.local.yaml:
-#   - JWT_ACCESS_SECRET, CLINICAL_MASTER_KEY, SMTP_URL  (os CHANGE_ME)
+#   - JWT_ACCESS_SECRET, CLINICAL_MASTER_KEY, RESEND_API_KEY  (os CHANGE_ME)
 #   - MAIL_FROM, APP_URL, CORS_ORIGINS, COOKIE_DOMAIN   (seu domínio)
 doctl apps spec validate .do/app.local.yaml
 doctl apps create --spec .do/app.local.yaml

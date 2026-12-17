@@ -12,6 +12,7 @@ import { SystemClock } from './clock/system-clock';
 import { OutboxEventBus } from './events/outbox-event-bus';
 import { HealthController } from './http/health.controller';
 import { LogMailer } from './mail/log-mailer';
+import { ResendMailer } from './mail/resend-mailer';
 import { SmtpMailer } from './mail/smtp-mailer';
 import { PrismaUnitOfWork } from './prisma/prisma-unit-of-work';
 import { PrismaService } from './prisma/prisma.service';
@@ -34,8 +35,11 @@ import { AlsTenantContext } from './tenant/als-tenant-context';
       provide: MAILER,
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => {
+        const from = config.get('MAIL_FROM', { infer: true });
+        const resendKey = config.get('RESEND_API_KEY', { infer: true });
+        if (resendKey) return new ResendMailer(resendKey, from, config.get('RESEND_API_URL', { infer: true }));
         const smtpUrl = config.get('SMTP_URL', { infer: true });
-        return smtpUrl ? new SmtpMailer(smtpUrl, config.get('MAIL_FROM', { infer: true })) : new LogMailer();
+        return smtpUrl ? new SmtpMailer(smtpUrl, from) : new LogMailer();
       },
     },
   ],

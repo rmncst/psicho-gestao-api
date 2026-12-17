@@ -43,7 +43,7 @@ Portas, credenciais e imagens podem ser sobrescritas por variáveis (`PG_PORT`, 
 
 Access token: JWT HS256, 15 min, no header `Authorization: Bearer`. Refresh: opaco, httpOnly, `Path=/api/v1/auth`, só o hash SHA-256 é armazenado.
 
-E-mail: com `SMTP_URL` definido (ex.: `smtp://localhost:1025` para o Mailpit), envia via SMTP; sem ele (dev/test), o e-mail é só escrito no log. Em produção `SMTP_URL` é obrigatório.
+E-mail: com `RESEND_API_KEY` definido, envia pela API HTTP do Resend; senão, com `SMTP_URL` (ex.: `smtp://localhost:1025` para o Mailpit), envia via SMTP; sem nenhum dos dois (dev/test), o e-mail é só escrito no log. Em produção `RESEND_API_KEY` (ou `SMTP_URL`) é obrigatório.
 
 ## Configurações (`/api/v1/settings`) — RF03
 

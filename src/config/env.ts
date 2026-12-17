@@ -32,7 +32,10 @@ export const envSchema = z
     COOKIE_DOMAIN: z.string().optional(),
     /** Public URL of the web app; used to build links sent by e-mail (e.g. password reset). */
     APP_URL: z.string().url().default('http://localhost:5173'),
-    /** SMTP connection, e.g. smtp://localhost:1025 (Mailpit). Unset → e-mails are only logged (dev/test). */
+    /** Resend API key (re_…). Set → e-mails go through the Resend HTTP API (takes precedence over SMTP_URL). */
+    RESEND_API_KEY: z.string().optional(),
+    RESEND_API_URL: z.string().url().default('https://api.resend.com'),
+    /** SMTP connection, e.g. smtp://localhost:1025 (Mailpit). Neither this nor RESEND_API_KEY → e-mails are only logged (dev/test). */
     SMTP_URL: z.string().url().optional(),
     MAIL_FROM: z.string().default('PsichoGestão <nao-responda@psichogestao.com.br>'),
     PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(60),
@@ -54,9 +57,9 @@ export const envSchema = z
     WHATSAPP_TEMPLATE_NAME: z.string().default('lembrete_sessao'),
     WHATSAPP_TEMPLATE_LANGUAGE: z.string().default('pt_BR'),
   })
-  .refine((env) => env.NODE_ENV !== 'production' || !!env.SMTP_URL, {
-    path: ['SMTP_URL'],
-    message: 'SMTP_URL é obrigatório em produção',
+  .refine((env) => env.NODE_ENV !== 'production' || !!env.RESEND_API_KEY || !!env.SMTP_URL, {
+    path: ['RESEND_API_KEY'],
+    message: 'RESEND_API_KEY (ou SMTP_URL) é obrigatório em produção',
   })
   .refine((env) => env.NODE_ENV !== 'production' || !!env.CLINICAL_MASTER_KEY, {
     path: ['CLINICAL_MASTER_KEY'],

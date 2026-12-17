@@ -38,7 +38,7 @@ put APP_URL https://app.seudominio.com.br
 put COOKIE_SECURE true
 put COOKIE_SAMESITE lax                                # "none" se app e API estiverem em sites diferentes
 put COOKIE_DOMAIN .seudominio.com.br
-put SMTP_URL 'smtp://SES_USER:SES_PASS@email-smtp.sa-east-1.amazonaws.com:587'
+put RESEND_API_KEY 're_xxxxxxxx'                        # domínio do MAIL_FROM verificado no Resend
 put MAIL_FROM 'PsichoGestão <nao-responda@seudominio.com.br>'
 put REMINDERS_ENABLED false
 ```
