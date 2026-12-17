@@ -48,6 +48,10 @@ openssl rand -base64 32   # CLINICAL_MASTER_KEY
 SMTP de saída 25/465/587). No Resend, verifique o domínio do `MAIL_FROM` (registros SPF/DKIM no DNS) e
 crie uma API key com permissão *Sending access* → `RESEND_API_KEY`.
 
+**Anti-robô:** login, "esqueci a senha" e redefinição exigem um token do [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile).
+Crie um widget (modo *Managed*) com o hostname do app; a *Secret Key* vai em `TURNSTILE_SECRET_KEY` e a
+*Site Key* em `VITE_TURNSTILE_SITE_KEY` no build do front-end. Sem `TURNSTILE_SECRET_KEY` a verificação é desligada.
+
 ## 4. Criar o app
 
 Copie a especificação para um arquivo **não versionado** (está no `.gitignore`) e preencha:
@@ -55,7 +59,7 @@ Copie a especificação para um arquivo **não versionado** (está no `.gitignor
 ```bash
 cp .do/app.yaml .do/app.local.yaml
 # edite .do/app.local.yaml:
-#   - JWT_ACCESS_SECRET, CLINICAL_MASTER_KEY, RESEND_API_KEY  (os CHANGE_ME)
+#   - JWT_ACCESS_SECRET, CLINICAL_MASTER_KEY, RESEND_API_KEY, TURNSTILE_SECRET_KEY  (os CHANGE_ME)
 #   - MAIL_FROM, APP_URL, CORS_ORIGINS, COOKIE_DOMAIN   (seu domínio)
 doctl apps spec validate .do/app.local.yaml
 doctl apps create --spec .do/app.local.yaml

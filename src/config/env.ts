@@ -38,6 +38,8 @@ export const envSchema = z
     /** SMTP connection, e.g. smtp://localhost:1025 (Mailpit). Neither this nor RESEND_API_KEY → e-mails are only logged (dev/test). */
     SMTP_URL: z.string().url().optional(),
     MAIL_FROM: z.string().default('PsichoGestão <nao-responda@psichogestao.com.br>'),
+    /** Cloudflare Turnstile secret key. Unset → anti-bot check on login/password endpoints is skipped (dev/test). */
+    TURNSTILE_SECRET_KEY: z.string().trim().optional().transform((v) => v || undefined),
     PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(60),
     /** Base64 32-byte key that wraps the per-tenant clinical data keys (local KMS). Required in production. */
     CLINICAL_MASTER_KEY: z

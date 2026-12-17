@@ -35,6 +35,7 @@ services:
       - { key: JWT_ACCESS_SECRET, value: CHANGE_ME, type: SECRET, scope: RUN_TIME }
       - { key: CLINICAL_MASTER_KEY, value: CHANGE_ME, type: SECRET, scope: RUN_TIME }
       - { key: RESEND_API_KEY, value: CHANGE_ME, type: SECRET, scope: RUN_TIME }
+      - { key: TURNSTILE_SECRET_KEY, value: CHANGE_ME, type: SECRET, scope: RUN_TIME }
       - { key: MAIL_FROM, value: "PsichoGestão <nao-responda@seudominio.com.br>", scope: RUN_TIME }
       - { key: APP_URL, value: https://app.seudominio.com.br, scope: RUN_TIME }
       - { key: CORS_ORIGINS, value: https://app.seudominio.com.br, scope: RUN_TIME }

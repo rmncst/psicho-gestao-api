@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiCookieAuth, ApiNoContentResponse, ApiTags } from '@ne
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ZodResponse } from 'nestjs-zod';
+import { Captcha } from '../../../../shared/infrastructure/auth/captcha.guard';
 import { Public } from '../../../../shared/infrastructure/auth/public.decorator';
 import type { AuthSession } from '../../application/session-issuer';
 import { GetCurrentUserUseCase } from '../../application/use-cases/get-current-user.use-case';
@@ -56,6 +57,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
+  @Captcha('login')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ZodResponse({ status: 200, type: AuthResponseDto })
@@ -99,6 +101,7 @@ export class AuthController {
 
   @Public()
   @Post('password/forgot')
+  @Captcha('forgot_password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiNoContentResponse({ description: 'Sempre 204: se o e-mail tiver conta, um link de redefinição é enviado' })
@@ -108,6 +111,7 @@ export class AuthController {
 
   @Public()
   @Post('password/reset')
+  @Captcha('reset_password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiNoContentResponse({ description: 'Senha alterada; todas as sessões abertas são encerradas' })
